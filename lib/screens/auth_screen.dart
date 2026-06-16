@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/security_service.dart';
 import '../services/bluetooth_service.dart';
-import '../services/test_mode_service.dart';
 import 'dashboard_screen.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -19,10 +18,6 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final security = Provider.of<SecurityService>(context);
     final bluetooth = Provider.of<BluetoothService>(context);
-    final testMode = Provider.of<TestModeService>(context);
-
-    // Conectar el modo de prueba al security service
-    security.setTestMode(testMode);
 
     return Scaffold(
       body: Container(
@@ -188,42 +183,6 @@ class _AuthScreenState extends State<AuthScreen> {
                 
                 const SizedBox(height: 20),
                 
-                // Modo de prueba (switch)
-                if (!security.isLinked && !security.isAuthenticated) ...[
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Switch(
-                        value: testMode.isTestMode,
-                        onChanged: (value) {
-                          testMode.toggleTestMode();
-                          if (value) {
-                            testMode.simulator.connect();
-                          } else {
-                            testMode.simulator.disconnect();
-                            security.resetStatus();
-                          }
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        testMode.isTestMode ? 'MODO PRUEBA ACTIVADO' : 'MODO PRUEBA',
-                        style: TextStyle(
-                          color: testMode.isTestMode ? Colors.green : Colors.white70,
-                          fontWeight: testMode.isTestMode ? FontWeight.bold : FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'En modo prueba se simula el ESP32 sin hardware real',
-                    style: TextStyle(fontSize: 12, color: Colors.white54),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                
                 // Boton de desvincular (solo si esta vinculado)
                 if (security.isLinked)
                   TextButton(
@@ -257,13 +216,10 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _buildLinkButton(SecurityService security, BluetoothService bluetooth) {
-    final testMode = Provider.of<TestModeService>(context, listen: false);
-    bool isConnected = bluetooth.isConnected || testMode.isTestMode;
-
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton(
-        onPressed: _isProcessing || !isConnected ? null : () async {
+        onPressed: _isProcessing || !bluetooth.isConnected ? null : () async {
           setState(() => _isProcessing = true);
           
           final result = await security.linkScooter();
@@ -291,7 +247,7 @@ class _AuthScreenState extends State<AuthScreen> {
           }
         },
         style: ElevatedButton.styleFrom(
-          backgroundColor: isConnected ? Colors.green : Colors.grey,
+          backgroundColor: bluetooth.isConnected ? Colors.green : Colors.grey,
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(
@@ -313,7 +269,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 const Icon(Icons.nfc),
                 const SizedBox(width: 10),
                 Text(
-                  isConnected 
+                  bluetooth.isConnected 
                     ? 'VINCULAR SCOOTER (NFC)' 
                     : 'CONECTA ESP32 PRIMERO',
                   style: const TextStyle(fontSize: 16),
@@ -325,13 +281,10 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _buildAuthButton(SecurityService security, BluetoothService bluetooth) {
-    final testMode = Provider.of<TestModeService>(context, listen: false);
-    bool isConnected = bluetooth.isConnected || testMode.isTestMode;
-
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton(
-        onPressed: _isProcessing || !isConnected ? null : () async {
+        onPressed: _isProcessing || !bluetooth.isConnected ? null : () async {
           setState(() => _isProcessing = true);
           
           final result = await security.authenticate();
@@ -359,7 +312,7 @@ class _AuthScreenState extends State<AuthScreen> {
           }
         },
         style: ElevatedButton.styleFrom(
-          backgroundColor: isConnected ? Colors.blue : Colors.grey,
+          backgroundColor: bluetooth.isConnected ? Colors.blue : Colors.grey,
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(
@@ -381,7 +334,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 const Icon(Icons.nfc),
                 const SizedBox(width: 10),
                 Text(
-                  isConnected 
+                  bluetooth.isConnected 
                     ? 'AUTENTICAR CON NFC' 
                     : 'CONECTA ESP32 PRIMERO',
                   style: const TextStyle(fontSize: 16),

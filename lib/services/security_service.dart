@@ -4,7 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'dart:io';
 import 'bluetooth_service.dart';
-import 'test_mode_service.dart';
 
 class SecurityService extends ChangeNotifier {
   static final SecurityService _instance = SecurityService._internal();
@@ -29,7 +28,6 @@ class SecurityService extends ChangeNotifier {
 
   SharedPreferences? _prefs;
   final BluetoothService _bluetooth = BluetoothService();
-  TestModeService? _testMode;
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
@@ -39,17 +37,8 @@ class SecurityService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setTestMode(TestModeService testMode) {
-    _testMode = testMode;
-  }
-
   // Obtener MAC del dispositivo
   Future<String> _getDeviceMac() async {
-    // Si estamos en modo de prueba, usar MAC simulada
-    if (_testMode != null && _testMode!.isTestMode) {
-      return _testMode!.simulateMac();
-    }
-
     final deviceInfo = DeviceInfoPlugin();
     
     try {
@@ -67,19 +56,13 @@ class SecurityService extends ChangeNotifier {
     return 'web_device_${DateTime.now().millisecondsSinceEpoch}';
   }
 
-  // Leer NFC tag
+  // Leer NFC tag (simulado, se reemplazara con NFC real)
   Future<String?> _readNfcTag() async {
-    // Si estamos en modo de prueba, usar NFC simulada
-    if (_testMode != null && _testMode!.isTestMode) {
-      return _testMode!.simulateNfcRead();
-    }
-    
-    // Aqui iria la lectura real de NFC
     await Future.delayed(const Duration(seconds: 1));
     return 'SIMULATED_NFC_UID_${DateTime.now().millisecondsSinceEpoch}';
   }
 
-  // FLUJO DE VINCULACION
+  // FLUJO DE VINCULACION (Primera vez)
   Future<Map<String, dynamic>> linkScooter() async {
     _statusMessage = 'Obteniendo MAC del dispositivo...';
     notifyListeners();
@@ -101,34 +84,19 @@ class SecurityService extends ChangeNotifier {
     _statusMessage = 'Enviando MAC al ESP32...';
     notifyListeners();
 
-    // Verificar conexion
-    if (!_bluetooth.isConnected && _testMode == null) {
+    if (!_bluetooth.isConnected) {
       _statusMessage = 'Error: No hay conexion Bluetooth con el ESP32';
       notifyListeners();
       return {'success': false, 'message': 'Conecta el ESP32 via Bluetooth'};
     }
 
-    String command = 'REGISTER_MAC:$mac:$nfcUid';
-    
-    // Si estamos en modo de prueba, usar el simulador
-    if (_testMode != null && _testMode!.isTestMode) {
-      final result = await _testMode!.simulator.processCommand(command);
-      if (!result['success']) {
-        _statusMessage = 'Error: Fallo el registro en ESP32';
-        notifyListeners();
-        return {'success': false, 'message': result['message']};
-      }
-    } else {
-      // Usar Bluetooth real
-      final result = await _bluetooth.sendCommand(command);
-      if (!result) {
-        _statusMessage = 'Error: Fallo el registro en ESP32';
-        notifyListeners();
-        return {'success': false, 'message': 'Fallo comunicacion con ESP32'};
-      }
+    final result = await _bluetooth.sendCommand('REGISTER_MAC:$mac:$nfcUid');
+    if (!result) {
+      _statusMessage = 'Error: Fallo el registro en ESP32';
+      notifyListeners();
+      return {'success': false, 'message': 'Fallo comunicacion con ESP32'};
     }
 
-    // Guardar localmente
     await _prefs?.setBool('scooter_linked', true);
     await _prefs?.setString('device_mac', mac);
     await _prefs?.setString('registered_nfc_uid', nfcUid);
@@ -146,7 +114,7 @@ class SecurityService extends ChangeNotifier {
     };
   }
 
-  // FLUJO DE AUTENTICACION
+  // FLUJO DE AUTENTICACION (Usos posteriores)
   Future<Map<String, dynamic>> authenticate() async {
     if (!_isLinked) {
       _statusMessage = 'Primero debes vincular el scooter';
@@ -181,32 +149,20 @@ class SecurityService extends ChangeNotifier {
     _statusMessage = 'Verificando NFC con ESP32...';
     notifyListeners();
 
-    if (!_bluetooth.isConnected && _testMode == null) {
+    if (!_bluetooth.isConnected) {
       _statusMessage = 'Error: No hay conexion Bluetooth con el ESP32';
       notifyListeners();
       return {'success': false, 'message': 'Conecta el ESP32 via Bluetooth'};
     }
 
-    String command = 'VERIFY_NFC:$nfcUid';
-    bool verificationResult = false;
-
-    // Si estamos en modo de prueba, usar el simulador
-    if (_testMode != null && _testMode!.isTestMode) {
-      final result = await _testMode!.simulator.processCommand(command);
-      verificationResult = result['success'] ?? false;
-    } else {
-      // Usar Bluetooth real
-      verificationResult = await _bluetooth.sendCommand(command);
-    }
-
-    if (!verificationResult) {
+    final result = await _bluetooth.sendCommand('VERIFY_NFC:$nfcUid');
+    if (!result) {
       _statusMessage = 'Acceso denegado: NFC no coincide';
       _isAuthenticated = false;
       notifyListeners();
       return {'success': false, 'message': 'NFC no autorizado'};
     }
 
-    // Verificar localmente tambien
     final registeredNfc = _prefs?.getString('registered_nfc_uid');
     if (nfcUid != registeredNfc) {
       _statusMessage = 'Acceso denegado: NFC no coincide localmente';
@@ -218,6 +174,8 @@ class SecurityService extends ChangeNotifier {
     _isAuthenticated = true;
     _statusMessage = 'Autenticacion exitosa. Scooter encendido';
     notifyListeners();
+
+    await _bluetooth.togglePower();
 
     return {
       'success': true, 
@@ -231,13 +189,8 @@ class SecurityService extends ChangeNotifier {
   Future<void> turnOffScooter() async {
     if (_bluetooth.isConnected) {
       await _bluetooth.sendCommand('TURN_OFF');
+      await _bluetooth.togglePower();
     }
-    
-    // Si estamos en modo de prueba, usar el simulador
-    if (_testMode != null && _testMode!.isTestMode) {
-      await _testMode!.simulator.processCommand('TURN_OFF');
-    }
-    
     _isAuthenticated = false;
     _statusMessage = 'Scooter apagado';
     notifyListeners();
@@ -248,12 +201,6 @@ class SecurityService extends ChangeNotifier {
     if (_bluetooth.isConnected) {
       await _bluetooth.sendCommand('UNLINK_DEVICE');
     }
-    
-    // Si estamos en modo de prueba, usar el simulador
-    if (_testMode != null && _testMode!.isTestMode) {
-      await _testMode!.simulator.processCommand('UNLINK_DEVICE');
-    }
-    
     await _prefs?.clear();
     _isLinked = false;
     _isAuthenticated = false;
@@ -267,20 +214,5 @@ class SecurityService extends ChangeNotifier {
   void resetStatus() {
     _statusMessage = 'Esperando autenticacion...';
     notifyListeners();
-  }
-
-  // Obtener datos del simulador (para modo de prueba)
-  Map<String, dynamic>? getSimulatorData() {
-    if (_testMode != null && _testMode!.isTestMode) {
-      final sim = _testMode!.simulator;
-      return {
-        'battery': sim.battery,
-        'speed': sim.speed,
-        'temperature': sim.temperature,
-        'isOn': sim.isOn,
-        'isConnected': sim.isConnected,
-      };
-    }
-    return null;
   }
 }
