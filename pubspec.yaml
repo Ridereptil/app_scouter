@@ -21,7 +21,8 @@ dependencies:
   provider: ^6.1.1
   shared_preferences: ^2.2.2
   
-  # Utilidades
+  # Utilidades - AGREGAR device_info_plus
+  device_info_plus: ^9.1.0
   permission_handler: ^11.0.1
 
 dev_dependencies:

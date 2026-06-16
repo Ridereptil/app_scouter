@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dashboard_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
+import 'connect_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -16,6 +17,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final List<Widget> _screens = const [
     DashboardScreen(),
     ProfileScreen(),
+    ConnectScreen(),    // Nueva pantalla
     SettingsScreen(),
   ];
 
@@ -38,6 +40,10 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(
             icon: Icon(Icons.person),
             label: 'Perfil',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bluetooth),
+            label: 'Conectar',
           ),
           NavigationDestination(
             icon: Icon(Icons.settings),

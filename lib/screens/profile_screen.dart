@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../services/auth_service.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final authService = Provider.of<AuthService>(context);
+    
     return Scaffold(
       appBar: AppBar(
         title: const Text('Perfil'),
@@ -40,17 +44,19 @@ class ProfileScreen extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.electric_scooter),
                 title: const Text('Scouter Modelo X'),
-                subtitle: const Text('Conectado'),
+                subtitle: Text(
+                  authService.isLinked ? 'Vinculado' : 'No vinculado'
+                ),
                 trailing: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.green.shade100,
+                    color: authService.isLinked ? Colors.green.shade100 : Colors.orange.shade100,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    'ACTIVO',
+                    authService.isLinked ? 'ACTIVO' : 'PENDIENTE',
                     style: TextStyle(
-                      color: Colors.green.shade800,
+                      color: authService.isLinked ? Colors.green.shade800 : Colors.orange.shade800,
                       fontWeight: FontWeight.bold,
                       fontSize: 12,
                     ),
@@ -85,16 +91,19 @@ class ProfileScreen extends StatelessWidget {
                     context: context,
                     builder: (context) => AlertDialog(
                       title: const Text('Cerrar sesión'),
-                      content: const Text('¿Deseas cerrar sesión?'),
+                      content: const Text('¿Deseas cerrar sesión y desvincular el scooter?'),
                       actions: [
                         TextButton(
                           onPressed: () => Navigator.pop(context),
                           child: const Text('Cancelar'),
                         ),
                         TextButton(
-                          onPressed: () {
+                          onPressed: () async {
                             Navigator.pop(context);
-                            Navigator.pop(context);
+                            await authService.logout();
+                            if (context.mounted) {
+                              Navigator.pushReplacementNamed(context, '/');
+                            }
                           },
                           style: TextButton.styleFrom(
                             foregroundColor: Colors.red,
@@ -113,6 +122,32 @@ class ProfileScreen extends StatelessWidget {
                 child: const Text('CERRAR SESIÓN'),
               ),
             ),
+            
+            const SizedBox(height: 16),
+            if (!authService.isLinked)
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    final success = await authService.linkScooter();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            success ? 'Scooter vinculado con éxito' : 'Error al vincular'
+                          ),
+                          backgroundColor: success ? Colors.green : Colors.red,
+                        ),
+                      );
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blue,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                  child: const Text('VINCULAR SCOOTER'),
+                ),
+              ),
           ],
         ),
       ),
